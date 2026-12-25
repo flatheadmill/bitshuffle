@@ -80,6 +80,34 @@ fn every_bit_in_a_short_and_a_full_block() {
 }
 
 #[test]
+fn every_bit_across_overlapping_tiles() {
+    // Two full tiles, then eight elements. The final tile starts
+    // eight elements into the second and shares 120 of its elements.
+    let count = 264;
+    for width in [1, 8] {
+        let mut raw = vec![0u8; count * width];
+        let mut packed = vec![0u8; raw.len()];
+        let mut out = vec![0u8; raw.len()];
+        for row in 0..count {
+            for column in 0..8 * width {
+                let i = row * (8 * width) + column;
+                let j = column * count + row;
+                raw[i / 8] = 1 << (i % 8);
+                packed[j / 8] = 1 << (j % 8);
+
+                bitshuffle_into(&raw, &mut out, width, count).unwrap();
+                assert_eq!(out, packed, "shuffle {width}: ({row}, {column})");
+                bitunshuffle_into(&packed, &mut out, width, count).unwrap();
+                assert_eq!(out, raw, "unshuffle {width}: ({row}, {column})");
+
+                raw[i / 8] = 0;
+                packed[j / 8] = 0;
+            }
+        }
+    }
+}
+
+#[test]
 fn exact_blocks_still_round_trip() {
     for input in [vec![], (0..64).collect()] {
         let n = input.len() / 4;
