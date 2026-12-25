@@ -149,9 +149,10 @@ fn block<const INVERSE: bool>(src: &[u8], dst: &mut [u8], width: usize) {
         target_feature = "neon",
         target_endian = "little"
     ))]
-    if matches!(width, 1 | 8) && src.len() / width >= 128 {
-        tile::transform::<INVERSE>(src, dst, width);
-        return;
+    match width {
+        1 if src.len() >= 128 => return tile::transform::<INVERSE, 1>(src, dst),
+        8 if src.len() >= 8 * 128 => return tile::transform::<INVERSE, 8>(src, dst),
+        _ => {}
     }
 
     scalar::block::<INVERSE>(src, dst, width);

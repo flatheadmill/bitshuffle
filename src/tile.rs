@@ -110,10 +110,11 @@ unsafe fn from_planes(planes: *const u8, tile: *mut u8, stride: usize) {
 // For eight-byte elements, first split 128 elements into eight
 // 128-byte channels on the stack. Each channel then uses exactly the
 // same kernel as one-byte elements. Reverse these steps to unshuffle.
-pub(super) fn transform<const INVERSE: bool>(src: &[u8], dst: &mut [u8], width: usize) {
-    assert!(width == 1 || width == 8);
+// Specialize by width so the one-byte path needs no staging buffer.
+pub(super) fn transform<const INVERSE: bool, const WIDTH: usize>(src: &[u8], dst: &mut [u8]) {
+    assert!(WIDTH == 1 || WIDTH == 8);
     assert_eq!(src.len(), dst.len());
-    let n = src.len() / width;
+    let n = src.len() / WIDTH;
     assert!(n >= 128 && n.is_multiple_of(8));
     let stride = n / 8;
     let mut scratch = [[0u8; 128]; 8];
@@ -122,7 +123,7 @@ pub(super) fn transform<const INVERSE: bool>(src: &[u8], dst: &mut [u8], width: 
     // identical bytes, with the same full-block plane stride.
     for t in (0..n).step_by(128) {
         let e = t.min(n - 128);
-        let start = e * width;
+        let start = e * WIDTH;
         let offset = e / 8;
         // SAFETY: e is a multiple of eight with e + 128 <= n, so
         // offset + 16 <= stride. Each of the 8*width planes therefore
@@ -132,7 +133,7 @@ pub(super) fn transform<const INVERSE: bool>(src: &[u8], dst: &mut [u8], width: 
         // All loads/stores use byte pointers; the three buffers are
         // disjoint and no pointer survives this iteration.
         unsafe {
-            if width == 1 {
+            if WIDTH == 1 {
                 if INVERSE {
                     from_planes(
                         src.as_ptr().add(offset),
