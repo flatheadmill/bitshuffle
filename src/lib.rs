@@ -3,24 +3,8 @@
 //! transposes the bits so that the bits for each structure run consecutively by the bit position
 //! in the structure. This organization lends itself to LZ4 and ZSTD compression.
 
-/// Transpose an 8x8 bit matrix packed in a u64.
-fn transpose_8x8(mut x: u64) -> u64 {
-    let mut t: u64;
-
-    // Swap 1x1 blocks (adjacent bits in alternating positions)
-    t = (x ^ (x >> 7)) & 0x00AA00AA00AA00AA;
-    x = x ^ t ^ (t << 7);
-
-    // Swap 2x2 blocks
-    t = (x ^ (x >> 14)) & 0x0000CCCC0000CCCC;
-    x = x ^ t ^ (t << 14);
-
-    // Swap 4x4 blocks
-    t = (x ^ (x >> 28)) & 0x00000000F0F0F0F0;
-    x = x ^ t ^ (t << 28);
-
-    x
-}
+mod square;
+use square::transpose_8x8;
 
 /// Transpose the bytes of the elements in the array such that the first byte of each element is
 /// consecutive, followed by the second bytes of each element and so on.

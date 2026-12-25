@@ -1,0 +1,25 @@
+namespace squares
+
+priv fn transpose(word: u64) -> u64 {
+    let x = word
+    let t = (x ^ (x >> 7)) & 0x00AA00AA00AA00AA
+    x = x ^ t ^ (t << 7)
+    t = (x ^ (x >> 14)) & 0x0000CCCC0000CCCC
+    x = x ^ t ^ (t << 14)
+    t = (x ^ (x >> 28)) & 0x00000000F0F0F0F0
+    x ^ t ^ (t << 28)
+}
+
+@export("squares_word")
+pub fn word(x: u64) -> u64 {
+    transpose(x)
+}
+
+@export("squares_words")
+pub fn words(src: [u64], mut dst: [u64]) -> u64 {
+    assert src.len() == dst.len()
+    for i in 0..src.len() {
+        dst[i] = transpose(src[i])
+    }
+    src.len()
+}
