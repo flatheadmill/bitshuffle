@@ -23,3 +23,33 @@ pub fn words(src: [u64], mut dst: [u64]) -> u64 {
     }
     src.len()
 }
+
+// One whole block. Forward and inverse exchange the strides of the
+// element bytes and the packed planes.
+@export("squares_planes")
+pub fn planes(src: [u8], mut dst: [u8], width: u64, inverse: bool) -> u64 {
+    assert src.len() == dst.len()
+    assert width > 0
+    let n = src.len() / width
+    assert n * width == src.len() && n % 8 == 0
+    let groups = n / 8
+    let read_step = if inverse { groups } else { width }
+    let write_step = if inverse { width } else { groups }
+    for j in 0..width {
+        for q in 0..groups {
+            let element = 8 * q * width + j
+            let plane = j * n + q
+            let first = if inverse { plane } else { element }
+            let last = if inverse { element } else { plane }
+            let x: u64 = 0
+            for r in 0..8 {
+                x |= src[first + r * read_step].to_u64() << (8 * r)
+            }
+            let y = transpose(x)
+            for k in 0..8 {
+                dst[last + k * write_step] = ((y >> (8 * k)) & 255).to_u8()
+            }
+        }
+    }
+    src.len()
+}

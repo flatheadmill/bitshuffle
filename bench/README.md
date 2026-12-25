@@ -11,6 +11,17 @@ BLOOD=blood bench/run.sh
 objdump -d --demangle target/sport/sport > target/sport/loops.asm
 ```
 
+To include the stock C library, set `REF` to the pinned checkout below.
+Build flags: Rust `-O`, C `-O3`, Blood `--release --opt 3 --lto off`.
+Rust and C use their usual optimized arithmetic; Blood retains checked
+integer arithmetic. Each build prints toolchain versions.
+
+```sh
+REF=/path/to/bitshuffle BLOOD=blood bench/run.sh
+target/sport/sport words  # just the independent squares
+target/sport/sport 1024 8 # one block of 1024 eight-byte elements
+```
+
 The first race transposes 1024 independent 8×8 squares, **not** a
 Bitshuffle block. Inspect `rust_words`, `c_words` and `squares_words`
 in the linked executable. The isolated word functions are checked, not
@@ -18,6 +29,16 @@ timed across an FFI boundary. Blood's export guard, trap check and
 returned length check are included once per buffer, not once per word.
 The direct C loop uses disjoint buffers (`restrict`). No LTO or manual
 vectorization flags are used.
+
+In the plane races each timed call processes one complete block.
+The direct C and Blood kernels gather eight bytes at one stride and
+scatter the transposed square at the other. C takes a valid shape as a
+precondition. Blood checks its slices; the Rust library validates the
+block arguments. Stock C uses the public wrapper including dispatch and
+scratch allocation; its compiled features are reported separately.
+With `REF` set we also check both public wrappers on multi-block and
+all-tail inputs outside timing. Inverse input comes from the independent
+bit-by-bit specification, not from the runner under test.
 
 Each runner sees the same deterministic input. Before timing, every
 destination is initialized to the complement of its expected result

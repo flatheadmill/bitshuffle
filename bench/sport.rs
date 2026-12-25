@@ -2,6 +2,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
+mod planes;
 #[path = "../src/square.rs"]
 mod square;
 use square::transpose_8x8;
@@ -145,7 +146,20 @@ fn main() {
     unsafe {
         assert_eq!(blood_thread_enter(), 0);
     }
-    words();
+    #[cfg(reference)]
+    planes::check_reference();
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [] => {
+            words();
+            for (n, width) in [(8192, 1), (1024, 8), (24, 8), (2728, 3), (336, 24)] {
+                planes::compare(n, width);
+            }
+        }
+        [op] if op == "words" => words(),
+        [count, width] => planes::compare(count.parse().unwrap(), width.parse().unwrap()),
+        _ => panic!("usage: sport [words | ELEMENTS WIDTH]"),
+    }
     #[cfg(blood)]
     unsafe {
         blood_thread_leave();
