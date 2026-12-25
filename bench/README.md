@@ -26,3 +26,19 @@ result after each batch. It rotates order, calibrates batches to at
 least 10 ms, then reports median call time [min..max] over seven batches
 and decimal GB/s of input. Buffers are reused and hot. Repeat a close
 race on an idle machine before drawing conclusions.
+
+## Reproduce the byte fixtures
+
+Point `REF` at a clean checkout of
+[the C reference](https://github.com/kiyo-masui/bitshuffle).
+The generator checks the return counts and C inverse before printing
+each input/output pair. Neither it nor Blood is needed for `cargo test`.
+
+```sh
+test "$(git -C "$REF" rev-parse HEAD)" = 54b949450d3c8fbac57d7968d4a4c35861cc038a
+mkdir -p target/sport
+cc -std=c11 -O3 -I"$REF/src" tests/fixtures/generate.c \
+    "$REF/src/bitshuffle_core.c" "$REF/src/iochain.c" -o target/sport/generate
+target/sport/generate > target/sport/canonical.txt
+diff -u tests/fixtures/canonical.txt target/sport/canonical.txt
+```
