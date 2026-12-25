@@ -87,3 +87,13 @@ fn exact_blocks_still_round_trip() {
         assert_eq!(bitshuffle::bitunshuffle(&planes, n, 4), input);
     }
 }
+
+#[test]
+fn every_overlap_in_both_full_and_short_blocks() {
+    for width in [1, 8] {
+        for n in (128..256).step_by(8) {
+            check(2 * n + 3, width, n);
+            check(384 + n + 7, width, 384);
+        }
+    }
+}

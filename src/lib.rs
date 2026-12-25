@@ -6,6 +6,10 @@
 //! `(8*j + k)*(n/8) + e/8`. Byte offsets are in memory order.
 //!
 //! [`bitshuffle_into`] and [`bitunshuffle_into`] operate on caller buffers.
+//! On little-endian AArch64 targets with NEON, one- and eight-byte
+//! elements use 128-element tiles when a full tile fits. All other
+//! cases use the scalar square transpose. No heap scratch is needed.
+//!
 //! The decoder needs the same element width and block size as the encoder.
 //!
 //! ```
@@ -25,6 +29,12 @@
 //! ```
 
 mod square;
+#[cfg(all(
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
+mod tile;
 use square::transpose_8x8;
 
 /// An invalid shape. The output is untouched on error.
@@ -138,6 +148,16 @@ fn transform<const INVERSE: bool>(
 // are groups apart. Only the square itself is its own inverse.
 fn block<const INVERSE: bool>(src: &[u8], dst: &mut [u8], width: usize) {
     let n = src.len() / width;
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ))]
+    if n >= 128 && matches!(width, 1 | 8) {
+        tile::transform::<INVERSE>(src, dst, width);
+        return;
+    }
+
     let groups = n / 8;
     for j in 0..width {
         for q in 0..groups {
