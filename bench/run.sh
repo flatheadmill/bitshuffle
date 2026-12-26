@@ -10,6 +10,11 @@ cc=${CC:-cc}
 "$cc" -std=c11 -Wall -Wextra -O3 -c bench/direct.c -o "$out/direct.o"
 flags=(-C "link-arg=$out/direct.o")
 
+if [[ ${C_TILE:-1} == 1 ]]; then
+    "$cc" -std=c11 -Wall -Wextra -O3 -c bench/tile.c -o "$out/tile.o"
+    flags+=(--cfg c_tile -C "link-arg=$out/tile.o")
+fi
+
 if [[ -n ${BLOOD:-} ]]; then
     blood=$(command -v "$BLOOD")
     [[ $blood = /* ]] || blood="$PWD/$blood"

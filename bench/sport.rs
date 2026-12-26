@@ -159,8 +159,9 @@ fn main() {
             }
         }
         [op] if op == "words" => words(),
+        [op] if op == "check" => planes::check_blocks(),
         [count, width] => planes::compare(count.parse().unwrap(), width.parse().unwrap()),
-        _ => panic!("usage: sport [words | ELEMENTS WIDTH]"),
+        _ => panic!("usage: sport [words | check | ELEMENTS WIDTH]"),
     }
     #[cfg(blood)]
     unsafe {
