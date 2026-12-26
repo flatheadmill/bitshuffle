@@ -3,6 +3,8 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 mod planes;
+#[path = "../src/scalar.rs"]
+mod scalar;
 #[path = "../src/square.rs"]
 mod square;
 use square::transpose_8x8;

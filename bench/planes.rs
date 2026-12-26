@@ -6,6 +6,15 @@ mod support;
 unsafe extern "C" {
     fn c_planes(src: *const u8, dst: *mut u8, n: usize, width: usize, inverse: bool);
     #[cfg(blood)]
+    fn squares_tile(
+        src: *const u8,
+        len: usize,
+        dst: *mut u8,
+        cap: usize,
+        width: u64,
+        inverse: bool,
+    ) -> u64;
+    #[cfg(blood)]
     fn squares_planes(
         src: *const u8,
         len: usize,
@@ -110,34 +119,56 @@ pub fn compare(n: usize, width: usize) {
         };
         // Each foreign call gets disjoint buffers of n*width bytes and one
         // complete block. The stock wrapper chooses its own compiled backend.
-        super::race(
-            &format!("{op} {n}x{width}"),
-            src,
-            expected,
-            &mut [
-                ("Rust", &mut |s, d| rust(s, d, width, n).unwrap()),
-                ("C direct", &mut |s, d| unsafe {
-                    c_planes(s.as_ptr(), d.as_mut_ptr(), n, width, inverse)
-                }),
-                #[cfg(blood)]
-                ("Blood direct", &mut |s, d| unsafe {
-                    let count = squares_planes(
-                        s.as_ptr(),
-                        s.len(),
-                        d.as_mut_ptr(),
-                        d.len(),
-                        width as u64,
-                        inverse,
-                    );
-                    assert_eq!(super::blood_last_trap_code(), 0);
-                    assert_eq!(count, s.len() as u64);
-                }),
-                #[cfg(reference)]
-                ("C stock", &mut |s, d| unsafe {
-                    let count = stock(s.as_ptr(), d.as_mut_ptr(), n, width, n);
-                    assert_eq!(count, s.len() as i64);
-                }),
-            ],
-        );
+        let direct = if inverse {
+            super::scalar::block::<true>
+        } else {
+            super::scalar::block::<false>
+        };
+        let runners: &mut [super::Runner<u8>] = &mut [
+            ("Rust crate", &mut |s, d| rust(s, d, width, n).unwrap()),
+            ("Rust direct", &mut |s, d| direct(s, d, width)),
+            ("C direct", &mut |s, d| unsafe {
+                c_planes(s.as_ptr(), d.as_mut_ptr(), n, width, inverse)
+            }),
+            #[cfg(blood)]
+            ("Blood direct", &mut |s, d| unsafe {
+                let count = squares_planes(
+                    s.as_ptr(),
+                    s.len(),
+                    d.as_mut_ptr(),
+                    d.len(),
+                    width as u64,
+                    inverse,
+                );
+                assert_eq!(super::blood_last_trap_code(), 0);
+                assert_eq!(count, s.len() as u64);
+            }),
+            #[cfg(reference)]
+            ("C stock", &mut |s, d| unsafe {
+                let count = stock(s.as_ptr(), d.as_mut_ptr(), n, width, n);
+                assert_eq!(count, s.len() as i64);
+            }),
+            #[cfg(blood)]
+            ("Blood tile", &mut |s, d| unsafe {
+                let count = squares_tile(
+                    s.as_ptr(),
+                    s.len(),
+                    d.as_mut_ptr(),
+                    d.len(),
+                    width as u64,
+                    inverse,
+                );
+                assert_eq!(super::blood_last_trap_code(), 0);
+                assert_eq!(count, s.len() as u64);
+            }),
+        ];
+        #[cfg(blood)]
+        let runners = if n < 128 || !matches!(width, 1 | 8) {
+            // The final runner is the 128-element Blood tile, not a wrapper.
+            runners.split_last_mut().unwrap().1
+        } else {
+            runners
+        };
+        super::race(&format!("{op} {n}x{width}"), src, expected, runners);
     }
 }

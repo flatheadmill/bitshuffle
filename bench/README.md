@@ -31,10 +31,15 @@ The direct C loop uses disjoint buffers (`restrict`). No LTO or manual
 vectorization flags are used.
 
 In the plane races each timed call processes one complete block.
-The direct C and Blood kernels gather eight bytes at one stride and
+The direct Rust, C and Blood kernels gather eight bytes at one stride and
 scatter the transposed square at the other. C takes a valid shape as a
-precondition. Blood checks its slices; the Rust library validates the
-block arguments. Stock C uses the public wrapper including dispatch and
+precondition. Blood checks its slices. "Rust direct" runs the scalar block
+function alone. "Rust crate" calls the checked API including its choice
+of kernel. On little-endian AArch64 with NEON, it takes a vector path
+for widths one and eight when at least 128 elements fit. "Blood tile"
+competes on those shapes using portable vector operations. Both tiles
+move sixteen squares at a time, use 1 KiB of stack staging at width
+eight, and overlap the last tile if needed. Stock C uses the public wrapper including dispatch and
 scratch allocation; its compiled features are reported separately.
 With `REF` set we also check both public wrappers on multi-block and
 all-tail inputs outside timing. Inverse input comes from the independent

@@ -1,0 +1,119 @@
+namespace squares
+
+// Split a pair into even and odd bytes, or interleave the halves.
+// Express the fixed shuffles as arrays of lanes.
+@inline(always)
+priv fn pair(mut v: [simd<u8, 16>; 8], i: u64, j: u64, inverse: bool) {
+    let a = std.simd.u8x16.to_array(v[i])
+    let b = std.simd.u8x16.to_array(v[j])
+    if inverse {
+        v[i] = std.simd.u8x16.from_array([
+            a[0], b[0], a[1], b[1], a[2], b[2], a[3], b[3],
+            a[4], b[4], a[5], b[5], a[6], b[6], a[7], b[7]])
+        v[j] = std.simd.u8x16.from_array([
+            a[8], b[8], a[9], b[9], a[10], b[10], a[11], b[11],
+            a[12], b[12], a[13], b[13], a[14], b[14], a[15], b[15]])
+    } else {
+        v[i] = std.simd.u8x16.from_array([
+            a[0], a[2], a[4], a[6], a[8], a[10], a[12], a[14],
+            b[0], b[2], b[4], b[6], b[8], b[10], b[12], b[14]])
+        v[j] = std.simd.u8x16.from_array([
+            a[1], a[3], a[5], a[7], a[9], a[11], a[13], a[15],
+            b[1], b[3], b[5], b[7], b[9], b[11], b[13], b[15]])
+    }
+}
+
+@inline(always)
+priv fn channels(mut v: [simd<u8, 16>; 8], inverse: bool) {
+    for i in 0..4 {
+        if inverse { pair(mut v, i, i+4, true) }
+        else { pair(mut v, 2*i, 2*i+1, false) }
+    }
+    for i in 0..4 {
+        let k = (i / 2) * 4 + i % 2
+        pair(mut v, k, k+2, inverse)
+    }
+    for i in 0..4 {
+        if inverse { pair(mut v, 2*i, 2*i+1, true) }
+        else { pair(mut v, i, i+4, false) }
+    }
+}
+
+@inline(always)
+priv fn exchange(mut v: [simd<u8, 16>; 8], i: u64, d: u64, mask: u8) {
+    let a = v[i]
+    let b = v[i+d]
+    v[i] = (a & ~mask) | ((b << d.to_u8()) & mask)
+    v[i+d] = (b & mask) | ((a >> d.to_u8()) & ~mask)
+}
+
+@inline(always)
+priv fn butterfly(mut v: [simd<u8, 16>; 8]) {
+    for i in 0..4 { exchange(mut v, 2*i, 1, 0xaa) }
+    for i in 0..4 { exchange(mut v, (i/2)*4+i%2, 2, 0xcc) }
+    for i in 0..4 { exchange(mut v, i, 4, 0xf0) }
+}
+
+@inline(always)
+priv fn transpose_tile(src: [u8], mut dst: [u8], first: u64, last: u64, step: u64, inverse: bool) {
+    let v: [simd<u8, 16>; 8] = [std.simd.u8x16.splat(0); 8]
+    let read = if inverse { step } else { 16 }
+    let write = if inverse { 16 } else { step }
+    for i in 0..8 {
+        v[i] = std.simd.u8x16.load_slice(src, first + i*read)
+    }
+    if !inverse { channels(mut v, false) }
+    butterfly(mut v)
+    if inverse { channels(mut v, true) }
+    for i in 0..8 {
+        std.simd.u8x16.store_slice(v[i], mut dst, last + i*write)
+    }
+}
+
+// Move 128 elements between interleaved bytes and eight channels.
+// The same byte permutation that separates a square's rows above
+// separates a point's eight bytes here.
+@inline(always)
+priv fn stage(src: [u8], mut dst: [u8], inverse: bool) {
+    for i in 0..8 {
+        let v: [simd<u8, 16>; 8] = [std.simd.u8x16.splat(0); 8]
+        for j in 0..8 {
+            let read = if inverse { j*128+i*16 } else { i*128+j*16 }
+            v[j] = std.simd.u8x16.load_slice(src, read)
+        }
+        channels(mut v, inverse)
+        for j in 0..8 {
+            let write = if inverse { i*128+j*16 } else { j*128+i*16 }
+            std.simd.u8x16.store_slice(v[j], mut dst, write)
+        }
+    }
+}
+
+@export("squares_tile")
+pub fn tile(src: [u8], mut dst: [u8], width: u64, inverse: bool) -> u64 {
+    assert src.len() == dst.len()
+    assert width == 1 || width == 8
+    let n = src.len() / width
+    assert n >= 128 && n % 8 == 0 && n * width == src.len()
+    let t: u64 = 0
+    let scratch: [u8; 1024] = [0; 1024]
+    while t < n {
+        let e = std.num.min(t,n-128)
+        if width == 1 {
+            if inverse { transpose_tile(src, mut dst, e/8, e, n/8, true) }
+            else { transpose_tile(src, mut dst, e, e/8, n/8, false) }
+        } else if inverse {
+            for j in 0..8 {
+                transpose_tile(src, mut scratch, j*n+e/8, j*128, n/8, true)
+            }
+            stage(scratch, mut dst[e*8..e*8+1024], true)
+        } else {
+            stage(src[e*8..e*8+1024], mut scratch, false)
+            for j in 0..8 {
+                transpose_tile(scratch, mut dst, j*128, j*n+e/8, n/8, false)
+            }
+        }
+        t += 128
+    }
+    src.len()
+}
