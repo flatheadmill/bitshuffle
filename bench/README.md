@@ -25,7 +25,7 @@ target/sport/sport words  # just the independent squares
 target/sport/sport 1024 8 # one block of 1024 eight-byte elements
 ```
 
-The first race transposes 1024 independent 8×8 squares, **not** a
+The word benchmark transposes 1024 independent 8×8 squares, not a
 Bitshuffle block. Inspect `rust_words`, `c_words` and `squares_words`
 in the linked executable. The isolated word functions are checked, not
 timed across an FFI boundary. Blood's export guard, trap check and
@@ -33,21 +33,21 @@ returned length check are included once per buffer, not once per word.
 The direct C loop uses disjoint buffers (`restrict`). No LTO or manual
 vectorization flags are used.
 
-In the plane races each timed call processes one complete block.
+In the plane benchmarks each timed call processes one complete block.
 The direct Rust, C and Blood kernels gather eight bytes at one stride and
 scatter the transposed square at the other. C takes a valid shape as a
 precondition. Blood checks its slices. "Rust direct" runs the scalar block
 function alone. "Rust crate" calls the checked API including its choice
 of kernel. On little-endian AArch64 with NEON, it takes a vector path
 for widths one and eight when at least 128 elements fit. "Blood tile"
-competes on those shapes using portable vector operations. Both tiles
+uses portable vector operations for the same block sizes and widths. Both tiles
 move sixteen squares at a time, use 1 KiB of stack staging at width
 eight, and overlap the last tile if needed. "C tile" uses the same
-algorithm with explicit constant lane shuffles. It is a separate
-competitor from "C stock", the reference library's public wrapper
-including dispatch and scratch allocation. The latter's compiled
-features are printed before timing.
-With `REF` set we also check both public wrappers on multi-block and
+algorithm with explicit constant lane shuffles. "C stock" measures
+the reference library's public wrapper, including dispatch and scratch
+allocation. The harness prints its compiled features before timing.
+
+With `REF` set the harness checks both public wrappers on multi-block and
 all-tail inputs outside timing. Inverse input comes from the independent
 bit-by-bit specification, not from the runner under test.
 
@@ -56,8 +56,8 @@ destination is initialized to the complement of its expected result
 and checked in full after one invocation. The harness also checks the
 result after each batch. It rotates order, calibrates batches to at
 least 10 ms, then reports median call time [min..max] over seven batches
-and decimal GB/s of input. Buffers are reused and hot. Repeat a close
-race on an idle machine before drawing conclusions.
+and decimal GB/s of input. Buffers are reused and hot. Repeat measurements
+on an idle machine to check small differences.
 
 ## Reproduce the byte fixtures
 
